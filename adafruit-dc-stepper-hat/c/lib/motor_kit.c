@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-/** Based on adafruit circuit python
+/** Based on Adafruit's circuit python version
  * (https://github.com/adafruit/Adafruit_CircuitPython_Motor/blob/main/adafruit_motor/)
  * The MIT License (MIT)
  *
@@ -77,8 +77,8 @@ static int set_pwm_duty_cycle(motor_kit_t *motor_kit, int pwm_channel,
                               uint16_t duty_cycle);
 
 /**
- * Adafruits implementation relies on mod always returning a positive value
- * which is done by default in python In C/C++ it is possible to get negative
+ * Adafruit's implementation relies on mod always returning a positive value
+ * which is done by default in python. In C/C++ it is possible to get negative
  * values for mode which means we must ensure it is always the positive value
  */
 static int positive_modulo(int d, int mod) { return ((d % mod) + mod) % mod; }
@@ -126,7 +126,7 @@ int motor_kit_stepper_init(motor_kit_t *motor_kit, stepper_motor_t *stepper) {
     return EINVAL;
   }
 
-  // Before starting using the stepper the adafruit library will set the duty
+  // Before starting using the stepper the Adafruit library will set the duty
   // cycle to fully on
   int channel1, channel2;
 
@@ -161,7 +161,7 @@ int motor_kit_stepper_init(motor_kit_t *motor_kit, stepper_motor_t *stepper) {
   if (res == EOK) {
     stepper->initialized = true;
     stepper->current_microstep = 0;
-    stepper->microsteps = 8;
+    stepper->microsteps = 16;
 
     // Calculate the step curve
     for (int i = 0; i < stepper->microsteps + 1; i++) {
@@ -232,6 +232,11 @@ int motor_kit_stepper_release(motor_kit_t *motor_kit,
   return res;
 }
 
+int motor_kit_stepper_brake(motor_kit_t *motor_kit, stepper_motor_t *stepper) {
+  return update_coils(motor_kit, stepper, false);
+}
+
+
 int motor_kit_dc_init(motor_kit_t *motor_kit, dc_motor_t *motor) {
   if (motor_kit == NULL || motor == NULL || motor->initialized) {
     return EINVAL;
@@ -289,7 +294,7 @@ int motor_kit_dc_throttle(motor_kit_t *motor_kit, dc_motor_t *motor,
   }
 
   int res = EOK;
-  int duty_cycle = 0xFFFF * (throttle / 100.0);
+  int duty_cycle = 0xFFFF * (abs(throttle) / 100.0);
   if (throttle == 0) {
     // Brake mode
     res |= set_pwm_duty_cycle(motor_kit, motor->negative, 0xFFFF);
@@ -356,7 +361,7 @@ static int update_coils(motor_kit_t *motor_kit, stepper_motor_t *stepper,
   duty_cycles[trailing_coil] = stepper->curve[stepper->microsteps - microstep];
 
   /**
-   * This ensure that double steps use full torque. read more about why here
+   * This ensures that double steps use full torque. Read more about why here:
    * https://github.com/adafruit/Adafruit_CircuitPython_Motor/blob/main/adafruit_motor/stepper.py#L159
    */
   if (!microstepping &&

@@ -75,7 +75,7 @@ int main(int argc, char *argv[]) {
 
       /**
        * Between steps we need to sleep to ensure that the shaft physically
-       * moves to the next location before changing energizing the next coils.
+       * moves to the next location before energizing the next coils.
        *
        * One important note here is we are using nanospin_us instead of
        * nanosleep to ensure we only sleep for the amount of time we specify and

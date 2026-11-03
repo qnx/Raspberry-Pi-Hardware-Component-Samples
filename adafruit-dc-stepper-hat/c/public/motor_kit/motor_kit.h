@@ -91,7 +91,7 @@ int motor_kit_stepper_init(motor_kit_t *motor_kit, stepper_motor_t *stepper);
  * @param motor_kit Motor Kit which owns the stepper
  * @param stepper  Stepper motor to move
  * @param dir  Direction (forward or backwards) which it should move
- * @param style  How the stepper should move default is SINGLE which will move
+ * @param style  How the stepper should move; default is SINGLE which will move
  *               it forward. For more information about how it moves see
  *               @stepper_style_t.
  *
@@ -110,6 +110,17 @@ int motor_kit_stepper_step(motor_kit_t *motor_kit, stepper_motor_t *stepper,
  * @return EOK on success, otherwise an error code.
  */
 int motor_kit_stepper_release(motor_kit_t *motor_kit, stepper_motor_t *stepper);
+
+/**
+ * @brief Engages the stepper motor
+ *
+ * @param motor_kit Owner of the stepper
+ * @param stepper  Stepper to be engaged
+ *
+ * @return EOK on success, otherwise an error code.
+ */
+int motor_kit_stepper_brake(motor_kit_t *motor_kit, stepper_motor_t *stepper);
+
 
 /**
  * @brief Init a DC motor owned by the provided motor kit.
