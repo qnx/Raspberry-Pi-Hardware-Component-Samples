@@ -53,6 +53,14 @@ int mcp3008_read_channel(uint8_t channel, uint16_t *result) {
         return 0;
     }
 
+    // The MCP3008 drives a null bit (0) just before the result (datasheet
+    // figure 6-1). A missing or disconnected chip leaves MISO floating high,
+    // so the null bit reads 1. SPI has no acknowledge: this is the only sign.
+    if (read_buffer[1] & 0x04) {
+        fprintf(stderr, "MCP3008: null bit not low, chip not answering\n");
+        return 0;
+    }
+
     // Extract 10-bit result from returned bytes
     *result = ((read_buffer[1] & 0x03) << 8) | read_buffer[2];
     return 1;
