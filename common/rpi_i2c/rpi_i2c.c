@@ -33,7 +33,7 @@
 static int smbus_fd[MAX_I2C_BUSES] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 
 // Mutex protecting the smbus device file descriptors
-static pthread_mutex_t smbus_fd_mutex;
+static pthread_mutex_t smbus_fd_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* Open the i2C bus device */
 static
@@ -51,6 +51,7 @@ int open_smbus_fd(unsigned bus_number)
         if (smbus_fd[bus_number] < 0)
         {
             perror("open");
+            pthread_mutex_unlock(&smbus_fd_mutex);
             return I2C_ERROR_NOT_CONNECTED;
         }
     }
@@ -72,6 +73,10 @@ int close_smbus_fd(unsigned bus_number)
         if (err != EOK)
         {
             perror("close");
+            /* The descriptor is unusable either way (EBADF means its server
+             * died). Forget it so the next call can open the device again. */
+            smbus_fd[bus_number] = -1;
+            pthread_mutex_unlock(&smbus_fd_mutex);
             return I2C_ERROR_NOT_CONNECTED;
         }
         smbus_fd[bus_number] = -1;
