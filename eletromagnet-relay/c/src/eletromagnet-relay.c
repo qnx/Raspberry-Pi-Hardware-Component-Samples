@@ -120,18 +120,9 @@ int main()
         return EXIT_FAILURE;
     }
 
-    // track the time of the last valid button press
-    struct timespec last_button_event_time;
-    last_button_event_time.tv_sec = 0;
-    last_button_event_time.tv_nsec = 0;
-
-    // Bounce threshold in nanoseconds (e.g.,100ms)
-    const long debounce_threshold = 100000000;
-
     for (;;)
     {
         struct _pulse pulse;
-        struct timespec current_time;
         if (MsgReceivePulse(chid, &pulse, sizeof(pulse), NULL) == -1)
         {
             perror("MsgReceivePulse()");
@@ -147,23 +138,26 @@ int main()
         switch (pulse.value.sival_int)
         {
         case EVENT_BUTTON_1:
+        {
+            // Follow the button: the magnet is energized while the button is
+            // held and released when it is let go. Toggling on every edge,
+            // with edges closer than 100 ms ignored as bounce, could ignore
+            // the release of a short tap and leave the magnet energized.
+            // Reading the level after each edge also settles correctly after
+            // contact bounce: the last edge always reads the final level.
+            unsigned button_level;
+            if (rpi_gpio_input(BUTTON_GPIO_PIN, &button_level))
+            {
+                perror("rpi_gpio_input");
+                return EXIT_FAILURE;
+            }
 
-            // get the current time
-            clock_gettime(CLOCK_MONOTONIC, &current_time);
-
-            long time_diff_ns =
-                (current_time.tv_sec - last_button_event_time.tv_sec) * 1000000000L +
-                (current_time.tv_nsec - last_button_event_time.tv_nsec);
-
-            if (time_diff_ns < debounce_threshold)
+            int wanted = (button_level == GPIO_HIGH) ? GPIO_HIGH : GPIO_LOW;
+            if (wanted == relay_level)
             {
                 break;
             }
-
-            last_button_event_time = current_time;
-
-            relay_level =
-                (relay_level == GPIO_HIGH) ? GPIO_LOW : GPIO_HIGH;
+            relay_level = wanted;
 
             if (!relay_set(RELAY_GPIO_PIN, relay_level))
             {
@@ -173,6 +167,7 @@ int main()
             printf("Magnet %s\n", relay_level == GPIO_HIGH ? "activated" : "deactivated");
 
             break;
+        }
         }
     }
     return EXIT_SUCCESS;
