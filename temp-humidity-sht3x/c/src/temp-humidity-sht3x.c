@@ -62,6 +62,18 @@ int sht3x_init() {
     return 0;  // Success
 }
 
+// CRC-8 from the SHT3x datasheet (section 4.12): polynomial 0x31, initial value 0xFF.
+static uint8_t sht3x_crc8(const uint8_t *data, int len) {
+    uint8_t crc = 0xFF;
+    for (int i = 0; i < len; i++) {
+        crc ^= data[i];
+        for (int bit = 0; bit < 8; bit++) {
+            crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0x31) : (uint8_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
 // Read data from the SHT3X sensor and return it in a SHT3XData struct
 SHT3XData sht3x_read() {
     SHT3XData data = {0};         // Initialize all fields to 0
@@ -79,6 +91,13 @@ SHT3XData sht3x_read() {
     // Read 6 bytes: temp (2 bytes) + CRC (1), humidity (2 bytes) + CRC (1)
     if (smbus_read_block(BUS, SHT3X_ADDR, rawData, sizeof(rawData)) != I2C_SUCCESS) {
         printf("SHT3X: Failed to read data\n");
+        data.valid = 0;
+        return data;
+    }
+
+    // Each value is followed by its CRC. A reading damaged on the bus is discarded, not printed.
+    if (sht3x_crc8(&rawData[0], 2) != rawData[2] || sht3x_crc8(&rawData[3], 2) != rawData[5]) {
+        printf("SHT3X: CRC mismatch, reading discarded\n");
         data.valid = 0;
         return data;
     }
