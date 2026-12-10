@@ -36,7 +36,7 @@ static int spi_device_fd[MAX_SPI_BUSES][MAX_SPI_BUS_DEVICES] = {
     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
 
 // Mutex protecting the SPI device file descriptors
-static pthread_mutex_t spi_fd_mutex;
+static pthread_mutex_t spi_fd_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* Open the SPI device */
 static int
@@ -54,6 +54,7 @@ open_spi_device_fd(unsigned bus_number, unsigned device_number)
         if (spi_device_fd[bus_number][device_number] < 0)
         {
             perror("open");
+            pthread_mutex_unlock(&spi_fd_mutex);
             return SPI_ERROR_NOT_CONNECTED;
         }
     }
@@ -75,6 +76,10 @@ close_spi_device_fd(unsigned bus_number, unsigned device_number)
         if (err != EOK)
         {
             perror("close");
+            /* The descriptor is unusable either way (EBADF means its server
+             * died). Forget it so the next call can open the device again. */
+            spi_device_fd[bus_number][device_number] = -1;
+            pthread_mutex_unlock(&spi_fd_mutex);
             return SPI_ERROR_NOT_CONNECTED;
         }
         spi_device_fd[bus_number][device_number] = -1;
