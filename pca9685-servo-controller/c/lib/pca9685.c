@@ -134,11 +134,19 @@ int pwm_driver_pca9685_soft_reset(pwm_driver_pca9685_t *driver) {
 
 int pwm_driver_pca9685_set_frequency(pwm_driver_pca9685_t *driver,
                                      uint32_t freq) {
-  if (driver == NULL) {
+  if (driver == NULL || freq == 0) {
     return EINVAL;
   }
   float reference_clk_speed = 25000000.0; // 25MHz
-  uint8_t prescale = (int)(reference_clk_speed / 4096.0 / freq + 0.5) - 1;
+  int prescale = (int)(reference_clk_speed / 4096.0 / freq + 0.5) - 1;
+  // PRE_SCALE is 8 bits and the hardware forces at least 3: about 24 Hz to
+  // 1526 Hz. Below 24 Hz the value would wrap to a much higher frequency.
+  if (prescale > 255) {
+    return EINVAL;
+  }
+  if (prescale < 3) {
+    prescale = 3;
+  }
 
   int ret = EOK;
   uint8_t old_mode = 0;
@@ -148,7 +156,7 @@ int pwm_driver_pca9685_set_frequency(pwm_driver_pca9685_t *driver,
   ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
                                new_mode);
   ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr,
-                               PCA9685_PRESCALE, prescale);
+                               PCA9685_PRESCALE, (uint8_t)prescale);
   ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
                                old_mode);
 
