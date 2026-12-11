@@ -128,8 +128,17 @@ int pwm_driver_pca9685_soft_reset(pwm_driver_pca9685_t *driver) {
   if (driver == NULL) {
     return EINVAL;
   }
-  return smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr,
-                               PCA9685_SOFT_RESET, 0x00);
+  /**
+   * The software reset is the SWRST general call: the byte 0x06 sent to the
+   * general call address 0x00 (datasheet section 7.6). Register 0x06 at the
+   * device address is LED0_ON_L. SWRST resets every PCA9685 on the bus to its
+   * power-up state (asleep, auto-increment off), so configure the chip again.
+   */
+  if (smbus_write_byte(driver->i2c_bus, 0x00, PCA9685_SOFT_RESET) !=
+      I2C_SUCCESS) {
+    return EIO;
+  }
+  return configure(driver) == I2C_SUCCESS ? EOK : EIO;
 }
 
 int pwm_driver_pca9685_set_frequency(pwm_driver_pca9685_t *driver,
@@ -157,6 +166,7 @@ int pwm_driver_pca9685_set_frequency(pwm_driver_pca9685_t *driver,
                                new_mode);
   ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr,
                                PCA9685_PRESCALE, (uint8_t)prescale);
+  old_mode &= ~PCA9685_SLEEP_BIT; // run again, even if the chip was asleep
   ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
                                old_mode);
 
