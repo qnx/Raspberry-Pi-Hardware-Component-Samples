@@ -51,10 +51,10 @@ int main(int argc, char *argv[]) {
       print_help();
       return 0;
     case 'a':
-      addr = atoi(optarg);
+      addr = strtol(optarg, NULL, 0); // accepts 0x41 as well as 65
       break;
     case 'b':
-      bus = atoi(optarg);
+      bus = strtol(optarg, NULL, 0);
       break;
     case 'f':
       freq = atoi(optarg);
