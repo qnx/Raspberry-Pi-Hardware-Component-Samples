@@ -22,7 +22,7 @@ tick_us = 20000us/4096tick  # 4.88us/tick
 # Given the tick_us our range is based on 1000us min and 2000us max
 min_pwm = 1000/tick_us # ~200
 max_pwm = 2000/tick_us # ~410
-mid_pwm = (max_pwm-min_pwm) /2 # ~305
+mid_pwm = (min_pwm+max_pwm) /2 # ~305
 ```
 > Note some servos have slightly smaller or larger ranges so you may want to play with larger or smaller values to get the best performance out of your servos
 
