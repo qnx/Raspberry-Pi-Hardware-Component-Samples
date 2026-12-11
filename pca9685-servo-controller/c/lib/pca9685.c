@@ -43,6 +43,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <rpi_i2c.h>
 
@@ -57,6 +58,31 @@
 #define PCA9685_SLEEP_BIT 0x10
 #define PCA9685_ALLCALL_BIT 0x01
 #define PCA9685_OUTDRV_BIT 0x04
+#define PCA9685_AI_BIT 0x20
+#define PCA9685_FULL_OFF 0x1000 // bit 4 of LEDn_OFF_H: output always off
+
+/**
+ * Put the chip in a known state: every output off, totem-pole outputs, then
+ * wake the oscillator with register auto-increment on.
+ *
+ * set_pwm() and set_pwm_all() write the four LED registers in one transfer,
+ * which needs auto-increment (MODE1 bit 5); MODE1 powers up with it off.
+ * The datasheet (section 7.3.4) says the ON and OFF counts must never be
+ * programmed with the same value, so "off" uses the full-OFF bit.
+ */
+static int configure(pwm_driver_pca9685_t *driver) {
+  int ret = I2C_SUCCESS;
+  ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
+                               PCA9685_SLEEP_BIT | PCA9685_AI_BIT |
+                                   PCA9685_ALLCALL_BIT);
+  ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE2,
+                               PCA9685_OUTDRV_BIT);
+  ret |= pwm_driver_pca9685_set_pwm_all(driver, 0, PCA9685_FULL_OFF);
+  ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
+                               PCA9685_AI_BIT | PCA9685_ALLCALL_BIT);
+  usleep(5000); // wait for oscillator
+  return ret;
+}
 
 int pwm_driver_pca9685_init(pwm_driver_pca9685_t *driver, int i2c_bus,
                             int i2c_addr) {
@@ -68,31 +94,10 @@ int pwm_driver_pca9685_init(pwm_driver_pca9685_t *driver, int i2c_bus,
   driver->i2c_bus = i2c_bus;
 
   /**
-   * Before initializing the controller make sure that all PWM pins are set to
-   * 0,0 Depending on the servo this will cause the gear to release
-   **/
-  int ret = pwm_driver_pca9685_set_pwm_all(driver, 0, 0);
-  if (ret != I2C_SUCCESS) {
-    return EIO;
-  }
-
-  /**
-   * Initialize the Controller with ALLCALL enabled and sleep disabled
+   * All outputs off, which releases the servos, then wake the controller
+   * with ALLCALL and auto-increment enabled.
    */
-  ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE2,
-                               (PCA9685_OUTDRV_BIT | 0x20));
-  ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
-                               PCA9685_ALLCALL_BIT);
-  usleep(5000); // wait for oscillator
-
-  uint8_t mode1_val = 0;
-  ret |= smbus_read_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
-                              &mode1_val);
-  mode1_val = mode1_val & ~PCA9685_SLEEP_BIT;
-
-  ret |= smbus_write_byte_data(driver->i2c_bus, driver->i2c_addr, PCA9685_MODE1,
-                               mode1_val);
-  usleep(5000); // wait for oscillator
+  int ret = configure(driver);
 
   /**
    * Check if any of the operations failed if so we must cleanup the i2c
@@ -112,8 +117,8 @@ void pwm_driver_pca9685_destroy(pwm_driver_pca9685_t *driver) {
     return;
   }
 
-  // Set the driver into a good know state before shutdown
-  pwm_driver_pca9685_set_pwm_all(driver, 0, 0);
+  // Set the driver into a good known state before shutdown
+  pwm_driver_pca9685_set_pwm_all(driver, 0, PCA9685_FULL_OFF);
   pwm_driver_pca9685_soft_reset(driver);
 
   smbus_cleanup(driver->i2c_bus);
