@@ -350,8 +350,13 @@ static int set_pwm_duty_cycle(motor_kit_t *motor_kit, int pwm_channel,
 static int update_coils(motor_kit_t *motor_kit, stepper_motor_t *stepper,
                         bool microstepping) {
   uint16_t duty_cycles[4] = {0, 0, 0, 0};
-  uint8_t trailing_coil =
-      positive_modulo((stepper->current_microstep / stepper->microsteps), 4);
+  // Python's // rounds down where C's / rounds toward zero: below position 0
+  // round down here too, or the coils of the mirror-image position are used.
+  int full_step = stepper->current_microstep / stepper->microsteps;
+  if (stepper->current_microstep % stepper->microsteps < 0) {
+    full_step--;
+  }
+  uint8_t trailing_coil = positive_modulo(full_step, 4);
   uint8_t leading_coil =
       (trailing_coil + 1) %
       4; // Always positive so no needed to use positive_modulo
