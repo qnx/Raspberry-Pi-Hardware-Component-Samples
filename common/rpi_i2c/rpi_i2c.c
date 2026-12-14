@@ -288,7 +288,7 @@ int smbus_cleanup(unsigned bus_number)
         status = I2C_ERROR_CLEANING_UP;
     }
 
-    return I2C_SUCCESS;
+    return status;
 }
 
 
