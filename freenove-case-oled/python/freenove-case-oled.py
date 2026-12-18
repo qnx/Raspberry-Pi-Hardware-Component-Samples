@@ -20,12 +20,13 @@
 #
 # Usage: python3 freenove-case-oled.py [seconds]   (default: run until Ctrl-C)
 
-import ctypes
 import os
 import socket
 import subprocess
 import sys
 import time
+
+import smbus
 
 BUS = 1             # I2C bus number (/dev/i2c1)
 OLED_ADDR = 0x3C    # SSD1306 OLED
@@ -143,58 +144,13 @@ FONT5X7 = [
     [0x08,0x1c,0x2a,0x08,0x08],
 ]
 
-class I2C:
-    """Plain I2C writes and reads through the QNX I2C driver's devctl() interface.
-
-    The smbus module that ships with QNX can't be used here: its read_byte() returns
-    the address of its buffer instead of the byte it read, its combined
-    read_byte_data() returns zeros from the case MCU, and it has no plain
-    multi-byte write.
-    """
-
-    DCMD_I2C_SEND = 0x80100505      # __DIOT(_DCMD_MISC, 5, i2c_send_t)
-    DCMD_I2C_RECV = 0xC0100506      # __DIOTF(_DCMD_MISC, 6, i2c_recv_t)
-    I2C_ADDRFMT_7BIT = 2
-
-    class Header(ctypes.Structure):  # i2c_send_t / i2c_recv_t from <hw/i2c.h>
-        _fields_ = [("addr", ctypes.c_uint32), ("fmt", ctypes.c_uint32),
-                    ("len", ctypes.c_uint32), ("stop", ctypes.c_uint32)]
-
-    def __init__(self, bus_number):
-        self.fd = os.open("/dev/i2c%d" % bus_number, os.O_RDWR)
-        self.libc = ctypes.CDLL(None, use_errno=True)
-        self.libc.devctl.argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_void_p,
-                                     ctypes.c_size_t, ctypes.c_void_p]
-
-    def _devctl(self, cmd, addr, payload, length):
-        hdr_size = ctypes.sizeof(self.Header)
-        buf = ctypes.create_string_buffer(hdr_size + length)
-        hdr = self.Header.from_buffer(buf)
-        hdr.addr, hdr.fmt, hdr.len, hdr.stop = addr, self.I2C_ADDRFMT_7BIT, length, 1
-        buf[hdr_size:hdr_size + len(payload)] = payload
-        err = self.libc.devctl(self.fd, cmd, buf, len(buf), None)
-        if err:
-            raise OSError(err, os.strerror(err))
-        return buf.raw[hdr_size:]
-
-    def write(self, addr, data):
-        """One I2C write transaction, ended with a stop."""
-        self._devctl(self.DCMD_I2C_SEND, addr, bytes(data), len(data))
-
-    def read(self, addr, count):
-        """One I2C read transaction of count bytes, ended with a stop."""
-        return self._devctl(self.DCMD_I2C_RECV, addr, b"", count)
-
-    def close(self):
-        os.close(self.fd)
-
-
-bus = I2C(BUS)
+bus = smbus.SMBus(BUS)
 frame = [[0] * WIDTH for _ in range(PAGES)]
 
 
 def oled_commands(cmds):
-    bus.write(OLED_ADDR, [OLED_CMD] + list(cmds))
+    for c in cmds:
+        bus.write_byte_data(OLED_ADDR, OLED_CMD, c)
 
 
 def oled_init():
@@ -217,11 +173,11 @@ def oled_init():
 
 
 def oled_show():
-    """Sends the whole frame, 32 bytes per I2C write."""
+    """Sends the whole frame (1024 bytes), one byte per I2C write (about 0.3 s)."""
     oled_commands([0x21, 0, WIDTH - 1, 0x22, 0, PAGES - 1])
-    flat = [b for page in frame for b in page]
-    for off in range(0, len(flat), 32):
-        bus.write(OLED_ADDR, [OLED_DATA] + flat[off:off + 32])
+    for page in frame:
+        for b in page:
+            bus.write_byte_data(OLED_ADDR, OLED_DATA, b)
 
 
 def clear():
@@ -254,16 +210,9 @@ def draw_text(page, x, text, big=False):
 
 
 def case_read(reg):
-    """Reads one register of the case MCU.
-
-    It needs the register write and the read as two separate I2C transactions with
-    a short pause between them: a combined write-then-read (a repeated start)
-    returns zeros from it.
-    """
+    """Reads one register of the case MCU, or None if it doesn't answer."""
     try:
-        bus.write(CASE_ADDR, [reg])
-        time.sleep(0.002)
-        return bus.read(CASE_ADDR, 1)[0]
+        return bus.read_byte_data(CASE_ADDR, reg)
     except OSError:
         return None
 

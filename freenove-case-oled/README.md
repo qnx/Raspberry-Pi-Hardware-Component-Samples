@@ -52,9 +52,8 @@ listed for reference.
 | 0xFB     | read   | Fan temperature thresholds (low, high), deg C        |
 | 0xFC     | read   | Case temperature, deg C                              |
 
-**Reading the GPIO board:** write the register number in one I2C transaction (ending with a stop), wait about
-2 ms, then read the value in a second transaction. A combined write-then-read with a repeated start (for example
-`smbus_read_byte_data()` in `common/rpi_i2c`) returns 0 from this microcontroller.
+Each read register is read like an SMBus "read byte data": `smbus_read_byte_data()` in C, `read_byte_data()` in
+Python.
 
 ## Pin Configuration
 
@@ -100,9 +99,9 @@ make all
 python3 freenove-case-oled/python/freenove-case-oled.py
 ```
 
-The Python version talks to the I2C driver directly with `devctl()` through `ctypes`. The `smbus` module in the
-QNX 8.0 image can't be used for the GPIO board: its `read_byte()` returns the address of its result buffer
-instead of the byte it read, and its `read_byte_data()` does the combined read that the board answers with 0.
+The Python version uses the `smbus` module in the QNX 8.0 image and sends the display data one byte per
+`write_byte_data()` call (about 0.3 s per frame). Use `read_byte_data()` for register reads: in that module,
+`read_byte()` returns the address of its result buffer instead of the byte it read.
 
 Both versions run as a user in the `i2c` group (such as `qnxuser` in the quick start image).
 

@@ -166,17 +166,10 @@ static void draw_text(int page, int x, const char *s, int big)
     }
 }
 
-/*
- * Reads one register of the case MCU. It needs the register write and the read as
- * two separate I2C transactions with a short pause between them: a combined
- * write-then-read (smbus_read_byte_data, a repeated start) returns zeros from it.
- */
+/* Reads one register of the case MCU. */
 static int case_read(uint8_t reg, uint8_t *value)
 {
-    if (smbus_write_byte(BUS, CASE_ADDR, reg) != I2C_SUCCESS)
-        return -1;
-    usleep(2000);
-    return smbus_read_byte(BUS, CASE_ADDR, value) == I2C_SUCCESS ? 0 : -1;
+    return smbus_read_byte_data(BUS, CASE_ADDR, reg, value) == I2C_SUCCESS ? 0 : -1;
 }
 
 /* CPU temperature in tenths of a degree C from vcgencmd, or -1000 if unavailable. */
